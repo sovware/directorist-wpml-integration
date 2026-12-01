@@ -648,6 +648,20 @@ class Directory_Builder_String_Package {
     private static $resolving_term_meta = false;
 
     /**
+     * Translated single-value builder metadata for this request.
+     *
+     * @var array
+     */
+    private $translated_builder_meta = [];
+
+    /**
+     * Incremented when a metadata or translation write invalidates the cache.
+     *
+     * @var int
+     */
+    private $builder_meta_cache_generation = 0;
+
+    /**
      * Track packages registered during a request.
      *
      * @var array
@@ -713,6 +727,14 @@ class Directory_Builder_String_Package {
         add_filter( 'wpml_get_translatable_item', [ $this, 'prepare_package_for_translation_management' ], 20, 3 );
         add_filter( 'get_term_metadata', [ $this, 'translate_builder_term_meta' ], 30, 4 );
         add_filter( 'atbdp_add_listing_page_template', [ $this, 'translate_add_listing_template_ui' ], 20, 2 );
+
+        foreach ( [ 'added_term_meta', 'updated_term_meta', 'deleted_term_meta' ] as $hook ) {
+            add_action( $hook, [ $this, 'invalidate_translated_builder_meta_on_write' ], 0, 3 );
+        }
+
+        foreach ( [ 'wpml_st_add_string_translation', 'wpml_st_string_updated', 'wpml_st_string_unregistered', 'wpml_st_package_string_registered', 'wpml_set_element_language_details' ] as $hook ) {
+            add_action( $hook, [ $this, 'clear_translated_builder_meta' ], 100, 0 );
+        }
     }
 
     /**
@@ -2260,9 +2282,19 @@ class Directory_Builder_String_Package {
             return $value;
         }
 
+        $language_code = (string) apply_filters( 'wpml_current_language', null );
+        $cache_key     = implode( ':', [ get_current_blog_id(), $language_code, $source_directory_id, $object_id, $meta_key ] );
+
+        if ( isset( $this->translated_builder_meta[ $cache_key ] ) ) {
+            return $this->translated_builder_meta[ $cache_key ];
+        }
+
+        $generation        = $this->builder_meta_cache_generation;
         $source_meta_value = $this->get_raw_term_meta( $source_directory_id, $meta_key, true );
 
+        // Earlier metadata filters may supply a different fallback on each read.
         if ( '' === $source_meta_value || [] === $source_meta_value ) {
+            $cache_key         = '';
             $source_meta_value = $this->normalize_filtered_meta_value( $value );
         }
 
@@ -2274,22 +2306,52 @@ class Directory_Builder_String_Package {
             $target_meta_value = $object_id !== $source_directory_id
                 ? $this->get_raw_term_meta( $object_id, $meta_key, true )
                 : [];
-            $translated_value = $this->translate_meta_value(
-                $source_meta_value,
-                $source_directory_id,
-                $meta_key,
-                [],
-                is_array( $target_meta_value ) ? $target_meta_value : [],
-                (string) apply_filters( 'wpml_current_language', null ),
-                $this->get_package( $source_directory_id )
-            );
-
-            return [ $translated_value ];
+            $translated_value = [
+                $this->translate_meta_value(
+                    $source_meta_value,
+                    $source_directory_id,
+                    $meta_key,
+                    [],
+                    is_array( $target_meta_value ) ? $target_meta_value : [],
+                    $language_code,
+                    $this->get_package( $source_directory_id )
+                ),
+            ];
+        } else {
+            $string           = $this->build_string_data( $meta_key, [ $meta_key ], $source_meta_value );
+            $translated_value = $this->translate_package_string( $source_meta_value, $string['name'], $this->get_package( $source_directory_id ) );
         }
 
-        $string = $this->build_string_data( $meta_key, [ $meta_key ], $source_meta_value );
+        if ( '' !== $cache_key && $generation === $this->builder_meta_cache_generation ) {
+            $this->translated_builder_meta[ $cache_key ] = $translated_value;
+        }
 
-        return $this->translate_package_string( $source_meta_value, $string['name'], $this->get_package( $source_directory_id ) );
+        return $translated_value;
+    }
+
+    /**
+     * Invalidate cached source and target results when builder metadata changes.
+     *
+     * @param int|int[] $meta_ids Changed metadata ID or IDs.
+     * @param int       $term_id  Term ID.
+     * @param string    $meta_key Metadata key.
+     * @return void
+     */
+    public function invalidate_translated_builder_meta_on_write( $meta_ids, $term_id, $meta_key ) {
+        // WordPress can match a legacy key spelling using a case-insensitive collation.
+        if ( in_array( strtolower( $meta_key ), $this->builder_meta_keys, true ) ) {
+            $this->clear_translated_builder_meta();
+        }
+    }
+
+    /**
+     * Clear request-local builder translations after a write.
+     *
+     * @return void
+     */
+    public function clear_translated_builder_meta() {
+        $this->translated_builder_meta = [];
+        ++$this->builder_meta_cache_generation;
     }
 
     /**
