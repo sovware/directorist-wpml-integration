@@ -18,7 +18,11 @@ class Listings_Actions {
      */
     public function __construct() {
         add_filter( 'directorist_show_admin_edit_listing_directory_type_nav', '__return_true', 20, 1 );
-        add_filter( 'directorist_should_update_directory_type', '__return_false', 20, 1 );
+        add_filter( 'directorist_should_update_directory_type', static function ( $should_update ) {
+            // Check at save time because WPML can register its translation hooks after this integration loads.
+            $has_translation_hooks = has_filter( 'wpml_element_trid' ) && has_filter( 'wpml_get_element_translations' );
+            return $has_translation_hooks ? false : $should_update;
+        }, 20, 1 );
         add_action( 'icl_make_duplicate', [ $this, 'update_directory_type_after_listing_duplicate' ], 20, 4 );
         add_action( 'post_updated', [ $this, 'update_directory_type_after_listing_update' ], 20, 1 );
         add_filter( 'wpml_pro_translation_completed', [ $this, 'update_directory_type_after_listing_translation' ], 20, 3 );
