@@ -1,0 +1,62 @@
+name: Verify 3481 WPML directory save
+
+on:
+  push:
+    branches:
+      - codex/3481-wpml-ci-verification
+
+permissions:
+  contents: read
+
+jobs:
+  directory-save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the draft revision
+        run: |
+          draft_sha="$(git rev-parse HEAD^)"
+          test "$draft_sha" = "$(git rev-parse origin/codex/3481-wpml-directory-save)"
+          git checkout --detach "$draft_sha"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          coverage: none
+      - name: Validate PHP and exercise the registered filter
+        run: |
+          php -l app/Controller/Hook/Listings_Actions.php
+          composer validate --no-check-publish
+          php <<'PHP'
+          <?php
+          $callbacks = [];
+          $available = [];
+
+          function add_filter( $name, $callback, $priority = 10, $accepted = 1 ) {
+              $GLOBALS['callbacks'][ $name ] = $callback;
+          }
+          function add_action( $name, $callback, $priority = 10, $accepted = 1 ) {}
+          function has_filter( $name ) {
+              return ! empty( $GLOBALS['available'][ $name ] );
+          }
+          require 'app/Controller/Hook/Listings_Actions.php';
+          new Directorist_WPML_Integration\Controller\Hook\Listings_Actions();
+          $should_update = $callbacks['directorist_should_update_directory_type'];
+          $cases = [
+              [[], true, true],
+              [[], false, false],
+              [['wpml_element_trid' => true], true, true],
+              [['wpml_get_element_translations' => true], true, true],
+              [['wpml_element_trid' => true, 'wpml_get_element_translations' => true], true, false],
+              [[], true, true],
+          ];
+          foreach ( $cases as [$available, $input, $expected] ) {
+              if ( $should_update( $input ) !== $expected ) {
+                  throw new RuntimeException( 'Unexpected directory-save decision' );
+              }
+          }
+          echo "Six directory-save filter cases passed.\n";
+          PHP
