@@ -245,6 +245,8 @@
         <custom-field action="copy">_website</custom-field>
         <custom-field action="copy">_videourl</custom-field>
         <custom-field action="copy">_fm_plans</custom-field>
+        <custom-field action="copy">_plan_id</custom-field>
+        <custom-field action="copy">_directorist_listing_package_id</custom-field>
         <custom-field action="copy">_claimed_by_admin</custom-field>
         <custom-field action="copy">_expiry_date</custom-field>
         <custom-field action="copy">_featured</custom-field>

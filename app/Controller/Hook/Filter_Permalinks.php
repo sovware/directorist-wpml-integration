@@ -29,6 +29,7 @@ class Filter_Permalinks {
         add_filter( 'wpml_alternate_hreflang', [ $this, 'filter_taxonomy_hreflang_url' ], 20, 2 );
         
         add_filter( 'atbdp_checkout_page_url', [ $this, 'filter_checkout_page_url' ], 20, 3 );
+        add_filter( 'directorist_checkout_page_url', [ $this, 'translate_configured_page_url' ], 20, 2 );
         add_filter( 'atbdp_payment_receipt_page_url', [ $this, 'filter_payment_receipt_page_url' ], 20, 3 );
         add_filter( 'atbdp_add_listing_page_url', [ $this, 'filter_add_listing_page_url' ], 20, 3 );
         add_filter( 'atbdp_search_result_page_url', [ $this, 'filter_search_result_page_url' ], 20, 1 );
@@ -583,15 +584,18 @@ class Filter_Permalinks {
      * @return string
      */
     public function filter_add_listing_page_url( $url = '', $page_id = 0, $plan_id = 0 ) {
+        $page_id = (int) $page_id ?: (int) get_directorist_option( 'add_listing_page' );
+
+        return $this->translate_configured_page_url( $url, $page_id );
+    }
+
+    /** Localize a configured Directorist page and carry over its action parameters. */
+    public function translate_configured_page_url( $url, $source_page_id ) {
         if ( ! has_filter( 'wpml_object_id' ) || is_admin() ) {
             return $url;
         }
 
-        $source_page_id = (int) $page_id;
-        if ( $source_page_id <= 0 ) {
-            $source_page_id = (int) get_directorist_option( 'add_listing_page' );
-        }
-
+        $source_page_id = (int) $source_page_id;
         if ( $source_page_id <= 0 ) {
             return $url;
         }
@@ -621,6 +625,7 @@ class Filter_Permalinks {
         $query = wp_parse_url( $url, PHP_URL_QUERY );
         if ( is_string( $query ) && '' !== $query ) {
             parse_str( $query, $query_args );
+            unset( $query_args['page_id'], $query_args['lang'] );
             if ( ! empty( $query_args ) ) {
                 $translated_url = add_query_arg( urlencode_deep( $query_args ), $translated_url );
             }

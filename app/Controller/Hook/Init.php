@@ -32,6 +32,7 @@ class Init {
             Directory_Builder_Actions::class,
             Listings_Actions::class,
             Directory_Type_Meta_Translation::class,
+            Pricing_Plans::class,
             Directory_Builder_String_Package::class,
             Directory_Builder_UI_String_Package::class,
             Directory_Type_Translation_Management_Button::class,
