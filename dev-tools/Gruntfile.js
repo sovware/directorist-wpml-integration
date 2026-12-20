@@ -12,6 +12,7 @@ module.exports = ( grunt ) => {
 		'../**/*.php',
 		'!../CustomSniffs/**',
 		'!../dev-tools/**',
+		'!../tests/**',
 		'!../node_modules/**',
 		'!../vendor/**',
 		'!../vendor-src/**',

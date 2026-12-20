@@ -4,6 +4,7 @@
 __build
 assets/src
 dev-tools
+tests
 .distignore
 .gitignore
 composer.json
